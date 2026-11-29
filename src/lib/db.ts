@@ -345,7 +345,8 @@ export async function loadNotifications(isAdmin: boolean, email: string): Promis
 
 export async function dbMarkNotificationsRead(ids: string[]) {
   if (!supabase || !ids.length) return;
-  const { error } = await supabase.from("notifications_log").update({ read_at: new Date().toISOString() }).in("id", ids);
+  let { error } = await supabase.rpc("mark_notifications_read", { p_ids: ids });
+  if (error?.code === "PGRST202") ({ error } = await supabase.from("notifications_log").update({ read_at: new Date().toISOString() }).in("id", ids));
   if (error) console.warn("[ITSO] mark-read failed:", error.message);
 }
 
