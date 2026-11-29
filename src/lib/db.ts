@@ -33,7 +33,7 @@ export type Registration = { id?: string; mine?: boolean; eventTitle: string; st
 export type Account = { name: string; email: string; role: string; status: string; rawRole?: "student" | "admin" | "super_admin"; classification?: string };
 
 export type ApplicantType = "student" | "staff" | "external";
-export type SessionUser = { email: string; role: "Admin" | "Student" | null; studentUuid: string | null; isSuper: boolean; fullName: string | null; givenName: string | null; middleName: string | null; familyName: string | null; suffix: string | null; profileCompleted: boolean; studentIdNumber: string | null; programId: number | null; collegeId: number | null; applicantType: ApplicantType | null; affiliation: string | null };
+export type SessionUser = { email: string; role: "Admin" | "Student" | null; studentUuid: string | null; isSuper: boolean; fullName: string | null; givenName: string | null; middleName: string | null; familyName: string | null; suffix: string | null; profileCompleted: boolean; studentIdNumber: string | null; programId: number | null; collegeId: number | null; applicantType: ApplicantType | null; affiliation: string | null; privacyConsented: boolean };
 
 const fmt = (d?: string | null) =>
   d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
@@ -67,6 +67,11 @@ export async function signInWithGoogle() {
   });
 }
 
+export async function dbRecordPrivacyConsent() {
+  const { error } = await supabase!.rpc("record_privacy_consent");
+  if (error) throw error;
+}
+
 export async function signOut() {
   if (!supabase) return;
   await supabase.auth.signOut();
@@ -84,14 +89,16 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   }
   const { data: role, error: roleErr } = await supabase.rpc("my_role");
   if (roleErr) console.error("[ITSO] my_role RPC failed:", roleErr.message);
-  if (!role) return { email, role: null, studentUuid: null, isSuper: false, fullName: null, givenName: null, middleName: null, familyName: null, suffix: null, profileCompleted: true, studentIdNumber: null, programId: null, collegeId: null, applicantType: null, affiliation: null }; // signed in but not whitelisted
+  if (!role) return { email, role: null, studentUuid: null, isSuper: false, fullName: null, givenName: null, middleName: null, familyName: null, suffix: null, profileCompleted: true, studentIdNumber: null, programId: null, collegeId: null, applicantType: null, affiliation: null, privacyConsented: true }; // signed in but not whitelisted
   const { data: studentUuid, error: sidErr } = await supabase.rpc("my_student_id");
   if (sidErr) console.error("[ITSO] my_student_id RPC failed:", sidErr.message);
   let profile: { full_name?: string; given_name?: string; middle_name?: string; family_name?: string; suffix?: string; profile_completed?: boolean; student_id_number?: string; program_id?: number; college_id?: number; applicant_type?: ApplicantType; affiliation?: string } = {};
   const { data: prof, error: profErr } = await supabase.rpc("my_profile");
   if (profErr) console.warn("[ITSO] my_profile RPC failed:", profErr.message);
   else profile = (prof ?? {}) as typeof profile;
-  return { email, role: role === "student" ? "Student" : "Admin", studentUuid: studentUuid ?? null, isSuper: role === "super_admin", fullName: profile.full_name ?? null, givenName: profile.given_name ?? null, middleName: profile.middle_name ?? null, familyName: profile.family_name ?? null, suffix: profile.suffix ?? null, profileCompleted: profile.profile_completed !== false, studentIdNumber: profile.student_id_number ?? null, programId: profile.program_id ?? null, collegeId: profile.college_id ?? null, applicantType: profile.applicant_type ?? null, affiliation: profile.affiliation ?? null };
+  const { data: consent, error: consentErr } = await supabase.rpc("my_privacy_consent");
+  if (consentErr) console.warn("[ITSO] my_privacy_consent RPC failed:", consentErr.message);
+  return { privacyConsented: !!consent || !!consentErr, email, role: role === "student" ? "Student" : "Admin", studentUuid: studentUuid ?? null, isSuper: role === "super_admin", fullName: profile.full_name ?? null, givenName: profile.given_name ?? null, middleName: profile.middle_name ?? null, familyName: profile.family_name ?? null, suffix: profile.suffix ?? null, profileCompleted: profile.profile_completed !== false, studentIdNumber: profile.student_id_number ?? null, programId: profile.program_id ?? null, collegeId: profile.college_id ?? null, applicantType: profile.applicant_type ?? null, affiliation: profile.affiliation ?? null };
 }
 
 /* ---------- load ---------- */

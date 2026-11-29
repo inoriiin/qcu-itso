@@ -289,7 +289,7 @@ The system follows a **"deny by default, enforced in the database"** model. The 
 |---|---|---|---|
 | 1 | **Google OAuth sign-in only** | No usernames/passwords exist in the system; Google verifies the identity and email address. | No password database to leak or brute-force; Google's 2-Step Verification and suspicious-login protection apply automatically. |
 | 2 | **Email whitelist (`authorized_emails`)** | A Google account can sign in, but it only gets a role if its email is on the whitelist **and** marked *active*. Role lookup (`my_role()`) checks both. | Only people the ITSO office approved can see or do anything. Unknown accounts see "Not authorized" and the database returns no data to them. |
-| 3 | **Instant deactivation** | Setting a whitelist entry to *inactive* removes the role immediately on the next request. | A departing staff member or student loses access at once, without deleting their history. |
+| 3 | **Instant deactivation** | Setting a whitelist entry to *inactive* removes the role, and read access to the person's own submissions and notifications, on the next request. | A departing staff member or student loses access at once, without deleting their history. |
 | 4 | **Role-based access (3 tiers)** | Applicant, Admin, Super Admin. Admins can only add/deactivate *applicant* entries; only a Super Admin can create or change Admin/Super Admin accounts. | No one can promote themselves; an Admin cannot create other Admins or remove the Super Admin. |
 | 5 | **Row Level Security on all 17 tables** | Every table has RLS enabled with explicit policies; anything not explicitly allowed is denied. | An applicant can only ever read their **own** submissions, authors, history, remarks, defects, certificates, notifications and registrations, even with direct API calls. |
 | 6 | **Identity from the verified token** | `auth_email()` reads the email from the signed Supabase JWT, never from anything the browser sends as data. | A user cannot pretend to be someone else by editing requests. |
@@ -298,7 +298,7 @@ The system follows a **"deny by default, enforced in the database"** model. The 
 | 9 | **Super-Admin-only deletion** | Only Super Admins can delete a submission. | Records cannot be destroyed by ordinary admins or applicants. |
 | 10 | **Hardened database functions** | Privileged functions are `SECURITY DEFINER` with a fixed `search_path = public`, validate the caller (`Not authorized` errors), and validate input (name required, student ID `xx-xxxx`, valid program/college, Drive link must be `https://`). | Server-side validation that cannot be skipped; protection against search-path hijacking. |
 | 11 | **Locked-down internal functions** | Internal helpers (`notify`, `submission_payload`, reminders, archiving, `claim_pending_notifications`, `dispatch_emails_now`) have `EXECUTE` revoked from `anon`/`authenticated`. | Users cannot trigger fake notifications, mass emails, archiving or read other people's data through helper functions. |
-| 12 | **Append-only audit trails** | `status_history` is written only by a trigger (no user write policy). `admin_action_log` records admin actions and automatic archiving; only Super Admins can read it. | A trustworthy history of who changed what and when; it cannot be edited from the app. |
+| 12 | **Append-only, trigger-written audit trails** | `status_history` and `admin_action_log` are written only by database triggers. Every admin action and whitelist change is recorded automatically with the admin's verified email; only Super Admins can read the log. | A trustworthy history of who changed what and when that cannot be skipped, forged or edited, even through the API. |
 | 13 | **Notification privacy** | Users can only read and mark-read rows addressed to their own email; the shared `admin` inbox is visible only to admins. | No one can read someone else's alerts. |
 | 14 | **Protected email function** | The Edge Function rejects any call without the correct `x-cron-secret` (HTTP 401). It uses the service-role key only on the server; that key is never in the website. | Outsiders cannot use the system to send email or read the outbox. |
 | 15 | **No double-sending** | Notifications are atomically "claimed" (`FOR UPDATE SKIP LOCKED`) before being sent. | Recipients don't get duplicate emails even if two dispatch runs overlap. |
@@ -328,13 +328,19 @@ These are honest gaps to address as the system matures. None of them lets a non-
 - Drive, certificate and event Drive links must start with `https://` (blocks `javascript:` links); the website also refuses to render non-http(s) links.
 - Author roles, remark/comment authors and whitelist "added by" are stamped by the database, not trusted from the browser; whitelist email addresses cannot be rewritten.
 
-**Still open:**
-1. **Admins are trusted to describe their own actions.** The *details* of app-written log entries come from the admin's browser; the core history (`status_history`, whitelist audit) is trigger-based.
-4. **Google OAuth in Testing mode** limits sign-in to listed test users. **Recommendation:** publish the app for production.
-5. **Free Supabase plan:** no automatic backups and the project pauses after inactivity. **Recommendation:** upgrade to Pro for daily backups, or schedule regular manual exports (Database → Backups / `pg_dump`).
-6. **Google Drive link sharing** is controlled by each applicant. **Recommendation:** instruct applicants to share folders only with ITSO accounts, not "Anyone with the link".
-7. **Formal penetration / cross-access testing** of RLS has not been done. **Recommendation:** sign in as two different applicants and confirm neither can see the other's papers, then repeat for Admin vs Super Admin actions.
-8. **Personal data (Data Privacy Act of 2012):** the system stores names, emails, student IDs and affiliations. **Recommendation:** have the QCU Data Protection Officer review it, publish a privacy notice on the sign-in page, and define who may export data.
+**Fixed in phase 15 (`phase15_audit_privacy.sql`, SECTION 15):**
+- The admin action log is written **only by database triggers**: status changes, filing dates, archive/unarchive, broken-link reports, edits, deletions, remarks, defects and replies, SER handling, certificates, events, registration decisions, author and name edits. Nobody, including admins, can add or shape log entries.
+- A **deactivated** account immediately loses read access to its own submissions and notifications as well (previously only the workspace was blocked).
+- **Data Privacy Act consent:** every account must read the privacy notice and click *I have read and agree* once; the time is recorded in `authorized_emails.privacy_consented_at`.
+
+**RLS cross-access test:** `supabase/tests/rls_cross_access_test.sql` signs in as an applicant, another applicant, a deactivated account, an unknown Google account, an anonymous visitor, an admin and a super admin, tries 50+ forbidden actions, and rolls everything back. Run it in the SQL Editor after any database change; it must end with **ALL RLS TESTS PASSED**.
+
+**Remaining (outside the code; owner actions):**
+1. **Publish the Google OAuth app** (Testing mode limits sign-in to listed test users).
+2. **Backups:** the free plan has no automatic backups. Upgrade to Pro (daily backups), or download a backup regularly (see 6. Day-to-day maintenance).
+3. **Drive sharing:** the app tells applicants to share only with itso@qcu.edu.ph (Restricted), but it cannot verify their Drive settings.
+4. **Data Protection Officer review:** have QCU's DPO approve the privacy notice wording (in `src/App.tsx`, search "Privacy notice") and decide who may export data. Register the system with QCU's records of processing if required.
+5. **Existing links:** the https-only rule applies to new and edited links. Use the query in section 7 to find any older non-https links.
 
 ---
 
@@ -344,6 +350,8 @@ These are honest gaps to address as the system matures. None of them lets a non-
 - **Change email wording:** edit `supabase/functions/send-notifications/index.ts`, then paste it into the Supabase function editor and **Deploy**.
 - **Check emails:** Table Editor → `notifications_log` (`delivery_status`), and Edge Functions → send-notifications → **Logs**.
 - **Check scheduled jobs:** `select * from cron.job_run_details order by start_time desc limit 20;`
+- **Backups (free plan):** Supabase → **Database → Backups** (Pro plan: daily, restorable). On the free plan, export each week: Table Editor → each table → **Export → CSV**, or run `pg_dump "<connection string>" > itso_backup.sql` (connection string under **Connect**). Store backups in an ITSO-only Google Drive; they contain personal data.
+- **Security self-test:** after any database change, run `supabase/tests/rls_cross_access_test.sql`; it must show **ALL RLS TESTS PASSED**.
 - **Keep the free project awake:** any sign-in or the 5-minute cron keeps it active; still, upgrading avoids pausing entirely.
 - **Status / filing-type lists** are Postgres enums. If one is added, also update the lists in `src/App.tsx`.
 
@@ -360,5 +368,6 @@ These are honest gaps to address as the system matures. None of them lets a non-
 | Saves "succeed" but nothing changes | RLS blocked the update (0 rows matched); check the user's role. |
 | Emails link to `localhost` | `SITE_URL` secret missing or wrong. |
 | Emails never arrive | Check `notifications_log.delivery_status` and the function logs; verify `CRON_SECRET` matches SECTION 07, Verify JWT is OFF, and the Gmail/Resend secrets are correct. Remove `EMAIL_TEST_RECIPIENT` in production. |
+| Saving a paper/certificate fails with `submissions_drive_https` / `certificates_link_https` | An old link doesn't start with `https://`. Find them with `select reference_number, drive_folder_link from submissions where drive_folder_link !~* '^https://';` and `select submission_id, file_reference from certificates where file_reference !~* '^https://';`, fix them, then run `alter table submissions validate constraint submissions_drive_https; alter table certificates validate constraint certificates_link_https;` |
 | Site shows a blank page after deploy | `VITE_BASE` doesn't match the repository name. |
 | Site shows the offline role switcher | GitHub secrets `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` are missing; add them and re-run the workflow. |
