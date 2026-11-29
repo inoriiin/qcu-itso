@@ -10,6 +10,7 @@
 - Build/typecheck: `npm.cmd run build`
 
 ## Conventions
+- Encoding: never rewrite source files with Windows PowerShell `Get-Content`/`Set-Content` (reads UTF-8 as cp1252 → mojibake like `â€”`). Use the edit tools, Node `fs`, or `[IO.File]::ReadAllText(path, UTF8)`
 - ITSO contact email `itso@qcu.edu.ph` lives in `src/lib/contact.ts` (`ITSO_EMAIL`, `copyItsoEmail()`); "Contact ITSO" buttons copy it to the clipboard
 - Brand colors: `#002366` (primary blue), `#FD7201` (accent orange) — defined in `src/index.css` / `src/enhancements.css`
 - Brand assets: `public/brand/qcu-logo.png` (QCU seal) + `public/brand/itso-logo.jpg` — referenced as `${import.meta.env.BASE_URL}brand/...` in TSX; favicon `/brand/qcu-logo.png` in index.html
