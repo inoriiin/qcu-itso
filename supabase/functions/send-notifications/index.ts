@@ -61,7 +61,7 @@ function emailFor(row: Row): { subject: string; html: string } {
   };
   const statusNext = () => {
     switch (p.new) {
-      case "Submitted to IPOPHIL": return `<p>The Substantive Examination Request deadline is <b>${fmtDate(p.ser_deadline || p.deadline)}</b> (18 months from the date of filing).</p>`;
+      case "Submitted to IPOPHIL": return p.type === "Copyright" ? "" : `<p>The Substantive Examination Request deadline is <b>${fmtDate(p.ser_deadline || p.deadline)}</b> (18 months from the date of filing).</p>`;
       case "Revisions Needed": return `<p>${co ? "The submitting author needs to" : "Kindly"} revise the submission based on the remarks below.</p>${p.remark ? quote(p.remark) : ""}`;
       case "Received eSOA": return co ? "" : `<p>Kindly coordinate with ITSO regarding payment.</p>`;
       case "Approved with Certificate": return `<p>The e-Certificate will be ${co ? "shared with the submitting author" : "sent to you"} once available.</p>`;

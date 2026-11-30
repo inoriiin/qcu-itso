@@ -50,7 +50,7 @@ src/
 public/brand/          QCU seal + ITSO logo (also used in emails and PDFs)
 supabase/
   ITSO_full_schema.sql         ← ONE-FILE database setup (use this for new projects)
-  schema.sql, fixup.sql, phase3…phase13_*.sql   ← the individual migrations it was built from
+  schema.sql, fixup.sql, phase3…phase16_*.sql   ← the individual migrations it was built from
   functions/send-notifications/index.ts          ← email Edge Function
 .github/workflows/deploy-pages.yml               ← automatic deployment
 ITSO_System_Feature_Spec.md                      ← original feature specification
@@ -87,7 +87,7 @@ If the app is built **without** Supabase keys, it runs in a self-contained offli
 - Automatic reference number `ITSO-YYYY-NNNN`.
 - **Status flow:** Under Review → Submitted to IPOPHIL → Revisions Needed / Passed → Received eSOA → Paid → Approved with Certificate (or Withdrawn / Disapproved). New submissions start at **Under Review**.
 - **Date of filing:** filled in automatically (Philippine date) when the status becomes *Submitted to IPOPHIL*; admins may override or correct it.
-- **Substantive Examination Request (SER) deadline:** filing date + 18 months, recalculated if the filing date changes; shown in the table and details.
+- **Substantive Examination Request (SER) deadline:** filing date + 18 months, recalculated if the filing date changes; shown in the table and details. **Copyright filings are exempt** — no SER is created or shown for them.
 - **Formality defects** (not applicable to Copyright): labelled "1st Formality Defect", "2nd …"; deadline exactly **60 days** after the notice date; details text, resolution tracking, comments.
 - **Remarks** from ITSO, optionally sent together with a status change.
 - **Certificates:** admin attaches the e-Certificate (Drive link) → approval email in the office's wording.
@@ -174,7 +174,7 @@ Keep it; you need it in 4.4 and 4.6.
 
 Notes:
 - Run it **once** on an **empty** project. It creates types and tables, so a second run will fail with "already exists". If a run fails half-way, the easiest recovery is to delete the project and start again, or fix the error and run the remaining sections.
-- The file is the 13 migration files joined in the correct order (`schema.sql` → `fixup.sql` → `phase3` … `phase13`). The individual files are kept for history; you do not need them for a new setup.
+- The file is the migration files joined in the correct order (`schema.sql` → `fixup.sql` → `phase3` … `phase16`). The individual files are kept for history; you do not need them for a new setup.
 - It seeds the 5 colleges and 9 programs from `QCU Structure.md`. Edit the `insert into colleges` / `insert into programs` blocks in SECTION 01 before running if QCU's list has changed.
 
 ### 4.5 Set up Google sign-in
