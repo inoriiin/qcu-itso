@@ -16,7 +16,7 @@ select cron.schedule(
   '*/5 * * * *',  -- every 5 minutes
   $$
   select net.http_post(
-    url := 'https://nzdjmjxcjlivjzqkxmdc.supabase.co/functions/v1/send-notifications',
+    url := 'https://YOUR-PROJECT-REF.supabase.co/functions/v1/send-notifications',
     headers := '{"x-cron-secret": "YOUR-CRON-SECRET", "Content-Type": "application/json"}'::jsonb,
     body := '{}'::jsonb
   );

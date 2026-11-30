@@ -1,22 +1,30 @@
 -- ==========================================================================
--- QCU ITSO — COMPLETE DATABASE SCHEMA (single file, generated)
+-- QCU ITSO — COMPLETE DATABASE SCHEMA (single install file)
 -- Quezon City University · Innovation and Technology Support Office
 --
--- Run this ONCE on a NEW, EMPTY Supabase project (SQL Editor → paste → Run).
--- It is the 15 migration files concatenated in their required order; the
--- final state equals the live production database. Do not run it on a
--- database that already has these tables.
+-- Run this ONCE on a NEW, EMPTY Supabase project:
+--   SQL Editor → New query → paste this entire file → Run.
+-- It finishes with "Success. No rows returned".
 --
--- BEFORE RUNNING, replace the two placeholders in SECTION 07:
---   YOUR-PROJECT-REF  → your project ref (Settings → General → Project ID)
---   YOUR-CRON-SECRET  → the CRON_SECRET you saved as an Edge Function secret
+-- PREREQUISITE: enable the pg_cron and pg_net extensions first
+--   (Database → Extensions). The file also tries to enable them, but
+--   enabling them in the dashboard first avoids permission errors.
+--
+-- BEFORE RUNNING, replace two placeholders in section 07:
+--   YOUR-PROJECT-REF  → your project ref (Project Settings → General)
+--   YOUR-CRON-SECRET  → the secret you saved as the Edge Function
+--                       secret CRON_SECRET
 -- AFTER RUNNING, add the first Super Admin (see the bottom of this file).
--- See HANDOVER.md for the full setup guide.
+-- See TECHNICAL.md for the full setup and transfer guide.
+--
+-- Do not run this file on a database that already has these tables.
+-- Do not save an edited copy back into the repository once it contains
+-- your real project ref or cron secret.
 -- ==========================================================================
 
--- ##########################################################################
--- SECTION 01 — from supabase/schema.sql
--- ##########################################################################
+-- ==========================================================================
+-- 01. Core schema (types, tables, RLS, triggers, seeds)
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 0 Foundation Schema (Supabase / Postgres)
@@ -499,22 +507,6 @@ grant execute on function is_super_admin() to authenticated;
 grant execute on function my_student_id() to authenticated;
 grant execute on function log_admin_action(text, text, jsonb) to authenticated;
 
--- ============================================================
--- FIRST ADMIN SEED — edit the email, then run this block:
--- ============================================================
--- insert into authorized_emails (email, role)
--- values ('YOUR-EMAIL@gmail.com', 'super_admin');
---
--- insert into admins (email, full_name, role)
--- select email, 'ITSO Administrator', 'super_admin'
--- from authorized_emails where email = 'YOUR-EMAIL@gmail.com';
---
--- Test student (optional):
--- insert into authorized_emails (email, role) values ('you+student@gmail.com', 'student');
--- insert into students (email, full_name, student_id_number, college_id, program_id)
--- select 'you+student@gmail.com', 'Test Student', '22-0145', c.id, p.id
--- from colleges c, programs p
--- where c.name = 'College of Computer Studies' and p.name = 'BS Information Technology (BSIT)';
 
 -- ============================================================
 -- TODO later (Phase 5/6 — needs pg_cron + Edge Functions):
@@ -530,9 +522,9 @@ grant select, insert, update, delete on all tables in schema public to authentic
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;
 
--- ##########################################################################
--- SECTION 02 — from supabase/fixup.sql
--- ##########################################################################
+-- ==========================================================================
+-- 02. Table grants and permission fixes
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Schema fixups (run once after schema.sql)
@@ -566,9 +558,9 @@ create policy "whitelist admin write students" on authorized_emails
   using (is_admin() and role = 'student')
   with check (is_admin() and role = 'student');
 
--- ##########################################################################
--- SECTION 03 — from supabase/phase3_notifications.sql
--- ##########################################################################
+-- ==========================================================================
+-- 03. Notifications outbox (notifications_log)
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 5 notifications (run once after fixup.sql)
@@ -689,9 +681,9 @@ revoke execute on function notify(text, text, jsonb) from public, anon, authenti
 revoke execute on function submission_owner_email(uuid) from public, anon, authenticated;
 revoke execute on function submission_payload(uuid) from public, anon, authenticated;
 
--- ##########################################################################
--- SECTION 04 — from supabase/phase4_profiles.sql
--- ##########################################################################
+-- ==========================================================================
+-- 04. User profiles and onboarding
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Profiles / legal names (run once after phase3_notifications.sql)
@@ -786,9 +778,9 @@ grant execute on function my_profile() to authenticated;
 grant execute on function complete_my_profile(text, text, text, text, text, smallint) to authenticated;
 revoke execute on function complete_my_profile(text, text, text, text, text, smallint) from anon;
 
--- ##########################################################################
--- SECTION 05 — from supabase/phase5_scheduled_jobs.sql
--- ##########################################################################
+-- ==========================================================================
+-- 05. Scheduled jobs: reminders and auto-archive (pg_cron)
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 6 + 3.7 scheduled jobs (run once after phase4_profiles.sql)
@@ -915,9 +907,9 @@ revoke execute on function itso_daily_jobs() from public, anon, authenticated;
 select cron.unschedule(jobid) from cron.job where jobname = 'itso-daily';
 select cron.schedule('itso-daily', '0 1 * * *', 'select public.itso_daily_jobs()');
 
--- ##########################################################################
--- SECTION 06 — from supabase/phase6_links_events.sql
--- ##########################################################################
+-- ==========================================================================
+-- 06. Broken-link reports, events and registrations
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Broken Drive link reporting + new-event announcements
@@ -1001,9 +993,9 @@ revoke execute on function update_my_drive_link(uuid, text) from anon;
 revoke execute on function clear_broken_link(uuid) from anon;
 revoke execute on function notify_new_event() from public, anon, authenticated;
 
--- ##########################################################################
--- SECTION 07 — from supabase/phase7_email_cron.sql
--- ##########################################################################
+-- ==========================================================================
+-- 07. Email dispatch schedule (pg_net)
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — schedule the send-notifications Edge Function
@@ -1030,9 +1022,9 @@ select cron.schedule(
   $$
 );
 
--- ##########################################################################
--- SECTION 08 — from supabase/phase8_instant_email.sql
--- ##########################################################################
+-- ==========================================================================
+-- 08. Instant email dispatch trigger
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — instant email delivery (run once after phase7_email_cron.sql)
@@ -1085,9 +1077,9 @@ drop trigger if exists trg_dispatch_emails_now on notifications_log;
 create trigger trg_dispatch_emails_now after insert on notifications_log
   for each statement execute function dispatch_emails_now();
 
--- ##########################################################################
--- SECTION 09 — from supabase/phase9_self_profile.sql
--- ##########################################################################
+-- ==========================================================================
+-- 09. Self-service profile updates
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Self-service profile update (run once after phase6_links_events.sql)
@@ -1146,9 +1138,9 @@ revoke execute on function update_my_profile(text, text, text, text, text, small
 
 notify pgrst, 'reload schema';
 
--- ##########################################################################
--- SECTION 10 — from supabase/phase10_coauthor_emails.sql
--- ##########################################################################
+-- ==========================================================================
+-- 10. Co-author email notifications
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 10 co-author emails
@@ -1234,9 +1226,9 @@ end $$;
 
 notify pgrst, 'reload schema';
 
--- ##########################################################################
--- SECTION 11 — from supabase/phase11_filing_deadlines.sql
--- ##########################################################################
+-- ==========================================================================
+-- 11. Filing dates and deadlines
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 11 filing deadlines (run after phase10 —
@@ -1412,9 +1404,9 @@ end $$;
 
 notify pgrst, 'reload schema';
 
--- ##########################################################################
--- SECTION 12 — from supabase/phase12_detailed_emails.sql
--- ##########################################################################
+-- ==========================================================================
+-- 12. Detailed email payloads and status triggers
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 12 detailed emails (run after phase11 —
@@ -1645,9 +1637,9 @@ end $$;
 
 notify pgrst, 'reload schema';
 
--- ##########################################################################
--- SECTION 13 — from supabase/phase13_applicant_types.sql
--- ##########################################################################
+-- ==========================================================================
+-- 13. Applicant classifications (student / staff / external)
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 13 applicant types (run after phase12)
@@ -1923,9 +1915,9 @@ end $$;
 
 notify pgrst, 'reload schema';
 
--- ##########################################################################
--- SECTION 14 — from supabase/phase14_security_hardening.sql
--- ##########################################################################
+-- ==========================================================================
+-- 14. Security hardening
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 14 security hardening (run after phase13)
@@ -2140,9 +2132,9 @@ revoke insert, update, delete on notifications_log from authenticated, anon;
 
 notify pgrst, 'reload schema';
 
--- ##########################################################################
--- SECTION 15 — from supabase/phase15_audit_privacy.sql
--- ##########################################################################
+-- ==========================================================================
+-- 15. Audit log and privacy consent
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 15 audit + privacy (run after phase14)
@@ -2417,17 +2409,9 @@ grant execute on function record_privacy_consent() to authenticated;
 
 notify pgrst, 'reload schema';
 
--- ##########################################################################
--- FINAL STEP — first Super Admin (edit the email, then run this line alone
--- or leave it here uncommented). Everyone else is added from the app.
--- ##########################################################################
--- insert into authorized_emails (email, role) values ('your.name@qcu.edu.ph', 'super_admin');
-
-notify pgrst, 'reload schema';
-
--- ##########################################################################
--- SECTION 16 � from supabase/phase16_copyright_no_ser.sql
--- ##########################################################################
+-- ==========================================================================
+-- 16. Copyright filings exempt from SER
+-- ==========================================================================
 
 -- ============================================================
 -- QCU ITSO — Phase 16: Copyright filings skip the SER (run after
@@ -2470,5 +2454,33 @@ update problems set status = 'resolved', resolved_date = current_date,
   resolution_note = 'Not applicable: Copyright filings have no Substantive Examination Request'
   where problem_type = 'Substantive Examination Request' and status = 'open'
     and submission_id in (select id from submissions where filing_type = 'Copyright');
+
+notify pgrst, 'reload schema';
+
+-- ==========================================================================
+-- First Super Admin (required) — uncomment and edit before running
+-- ==========================================================================
+
+-- The whitelist is empty after this file runs, so nobody can sign in until
+-- at least one account exists. Replace the email below with your own Google
+-- account email, uncomment the two statements, and run them (either here or
+-- separately in the SQL Editor).
+
+-- ============================================================
+-- insert the first Super Admin account:
+-- ============================================================
+-- insert into authorized_emails (email, role)
+-- values ('YOUR-EMAIL@gmail.com', 'super_admin');
+--
+-- insert into admins (email, full_name, role)
+-- select email, 'ITSO Administrator', 'super_admin'
+-- from authorized_emails where email = 'YOUR-EMAIL@gmail.com';
+--
+-- Test student (optional):
+-- insert into authorized_emails (email, role) values ('you+student@gmail.com', 'student');
+-- insert into students (email, full_name, student_id_number, college_id, program_id)
+-- select 'you+student@gmail.com', 'Test Student', '22-0145', c.id, p.id
+-- from colleges c, programs p
+-- where c.name = 'College of Computer Studies' and p.name = 'BS Information Technology (BSIT)';
 
 notify pgrst, 'reload schema';
